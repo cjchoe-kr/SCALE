@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCALE: Correcting Scale Drift with Contamination-Agnostic Loop Closure</title>
+<meta name="description" content="SCALE corrects scale drift in geometric foundation model SLAM by using every loop candidate, false ones included. AAAI 2027.">
+<style>
+  /* restyle candidate v1 (261209): typography, top bar, section labels, wider layout */
+  @font-face{font-family:"Inter";src:url("static/fonts/inter-latin-wght-normal.woff2") format("woff2");
+             font-weight:100 900;font-style:normal;font-display:swap}
+  @font-face{font-family:"Inter";src:url("static/fonts/inter-latin-wght-italic.woff2") format("woff2");
+             font-weight:100 900;font-style:italic;font-display:swap}
+  @font-face{font-family:"Space Grotesk";src:url("static/fonts/space-grotesk-latin-wght-normal.woff2") format("woff2");
+             font-weight:300 700;font-style:normal;font-display:swap}
+  :root{
+    --ink:#1b1f24; --muted:#5a6470; --line:#dfe3e8; --bg:#ffffff; --soft:#f5f6f8;
+    --accent:#1f3a93; --accent-soft:#e9eefb; --ours:#e8f4e8; --ours-ink:#1d5b2a;
+    --sys:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+    --body:"Inter",var(--sys);
+    --display:"Space Grotesk","Inter",var(--sys);
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --bar:60px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:calc(var(--bar) + 18px)}
+  body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.62 var(--body);
+       -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+
+  /* sticky top bar */
+  .topbar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.93);border-bottom:1px solid var(--line);
+          -webkit-backdrop-filter:saturate(1.4) blur(10px);backdrop-filter:saturate(1.4) blur(10px)}
+  .topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:18px;height:var(--bar)}
+  .wordmark{flex:none;font-family:var(--display);font-weight:700;font-size:23px;letter-spacing:-.03em;
+            color:var(--accent);text-decoration:none}
+  .toplinks{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
+  .toplinks::-webkit-scrollbar{display:none}
+  .toplinks a{flex:none;padding:7px 12px;border-radius:999px;font-size:14.5px;font-weight:500;color:var(--muted);
+              text-decoration:none;white-space:nowrap}
+  .toplinks a:hover{color:var(--ink);background:var(--soft)}
+  a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+  /* hero */
+  header.wrap{padding:78px 24px 44px;text-align:center}
+  .venue{display:inline-block;font-family:var(--display);font-size:clamp(18px,1.9vw,22px);font-weight:700;letter-spacing:.08em;
+         color:#fff;background:var(--accent);padding:9px 22px;border-radius:999px;margin-bottom:26px}
+  h1{font-family:var(--display);font-size:clamp(28px,4.3vw,50px);line-height:1.12;margin:0 auto 26px;
+     max-width:1000px;font-weight:600;letter-spacing:-.028em}
+  h1 .name{color:var(--accent);font-weight:700}
+  .authors{font-size:18px;margin:0 0 8px}
+  .authors span{white-space:nowrap;margin:0 9px}
+  .authors sup,.affil sup{font-size:.7em}
+  .authors a{color:var(--accent);text-decoration:none}
+  .authors a:hover{text-decoration:underline}
+  .affil{color:var(--muted);font-size:15px;margin:0}
+  .affil span{white-space:nowrap;margin:0 8px}
+  .note{color:var(--muted);font-size:13px;margin:8px 0 0}
+  .buttons{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:30px 0 0}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px 10px 15px;border-radius:999px;
+       background:var(--ink);color:#fff;text-decoration:none;font-size:15px;font-weight:600;line-height:1.3}
+  .btn svg{flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;
+           stroke-linecap:round;stroke-linejoin:round}
+  .btn:hover{background:var(--accent)}
+  .btn.soon{background:var(--soft);color:var(--muted);border:1px solid var(--line);cursor:default}
+  .btn.soon small{font-weight:500}
+
+  /* sections */
+  section{padding:84px 0;border-top:1px solid var(--line)}
+  #tldr{border-top:0;padding:14px 0 80px}
+  .sec-head{margin:0 0 30px}
+  .eyebrow{font-family:var(--mono);font-size:12.5px;font-weight:600;letter-spacing:.14em;color:var(--accent);
+           margin:0 0 12px;max-width:none}
+  h2{font-family:var(--display);font-size:clamp(28px,3.4vw,40px);line-height:1.12;margin:0;font-weight:600;
+     letter-spacing:-.025em}
+  .sec-head.duo{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px 56px;align-items:end}
+  .sec-head.duo > p{margin:0}
+  section.split{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:22px 48px;align-items:start}
+  section.split .sec-head{margin:0}
+  section.split > p,section.split > pre{min-width:0;margin:0}
+  p{margin:0 0 14px}
+  section > p{max-width:760px}
+  section > p.lead{font-size:21px;line-height:1.5;text-align:center;max-width:860px;margin:0 auto 34px}
+  .lead b{color:var(--accent)}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .card{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:20px 20px 18px}
+  .card .num{font-family:var(--body);font-size:28px;font-weight:700;letter-spacing:-.025em;color:var(--accent);
+             line-height:1.1;font-variant-numeric:tabular-nums}
+  .card .lab{font-size:14px;color:var(--muted);margin-top:8px;line-height:1.45}
+  figure{margin:18px 0 6px}
+  figure img,video{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+  figure.narrow{max-width:640px;margin-left:auto;margin-right:auto}
+  figcaption{font-size:14px;color:var(--muted);margin-top:10px;text-align:center}
+  .idea-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,580px);gap:48px;align-items:center}
+  .idea-grid figure{margin:0;max-width:none}
+  .idea-grid p:last-child{margin-bottom:0}
+  ol.steps{list-style:none;counter-reset:step;margin:0 0 30px;padding:0;display:grid;
+           grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  ol.steps li{counter-increment:step;margin:0;background:var(--soft);border:1px solid var(--line);
+              border-radius:14px;padding:20px 20px 18px;font-size:16px;line-height:1.55}
+  ol.steps li::before{content:counter(step,decimal-leading-zero);display:block;font-family:var(--mono);
+                      font-size:12.5px;font-weight:600;letter-spacing:.12em;color:var(--accent);margin-bottom:10px}
+  ol.steps li b{display:block;font-family:var(--display);font-size:20px;font-weight:600;letter-spacing:-.015em;
+                margin-bottom:6px}
+  .viewer{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--soft)}
+  .viewer .ph{padding:54px 20px;text-align:center}
+  .viewer .ph p{color:var(--muted);font-size:15px;margin:0 0 14px}
+  .viewer button{font:inherit;font-weight:600;font-size:15px;padding:10px 20px;border-radius:999px;border:0;
+                 background:var(--accent);color:#fff;cursor:pointer}
+  .viewer iframe{display:block;width:100%;height:680px;border:0}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+  table{border-collapse:collapse;width:100%;min-width:680px;font-size:15px;font-variant-numeric:tabular-nums}
+  th,td{padding:10px 14px;text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  thead th{border-bottom:2px solid var(--ink);font-weight:600}
+  tbody tr.group td{background:var(--soft);font-style:italic;color:var(--muted);text-align:left;font-size:14px}
+  tbody tr.sep td{border-top:1px solid var(--line)}
+  tbody tr.ours td{background:var(--ours);border-top:1px solid var(--line)}
+  tbody tr.ours td:first-child{font-weight:600}
+  td.best{font-weight:700}
+  .cap{font-size:14px;color:var(--muted);margin-top:10px}
+  section > p.cap{max-width:860px}
+  section > .tablewrap + p.cap{margin-bottom:22px}
+  pre{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:18px;overflow-x:auto;
+      font:13.5px/1.55 var(--mono);margin:0}
+  footer.wrap{padding:0 24px 52px;color:var(--muted);font-size:13px;text-align:center}
+  footer.wrap::before{content:"";display:block;border-top:1px solid var(--line);margin-bottom:26px}
+
+  /* the examples block: a full-width soft band (the shadow paints the band, it adds no scroll width) */
+  #examples{border-top:0;background:var(--soft);box-shadow:0 0 0 100vmax var(--soft);
+            clip-path:inset(0 -100vmax)}
+  #examples + section{border-top:0}
+
+  @media (max-width:900px){
+    .sec-head.duo,section.split,.idea-grid{grid-template-columns:minmax(0,1fr)}
+    .sec-head.duo{align-items:start}
+    .idea-grid{gap:24px}
+    ol.steps{grid-template-columns:minmax(0,1fr)}
+    .cards{grid-template-columns:repeat(2,1fr)}
+  }
+  @media (max-width:760px){
+    :root{--bar:54px}
+    body{font-size:16px}
+    .wrap{padding:0 18px}
+    footer.wrap{padding:0 18px 44px}
+    .wordmark{font-size:21px}
+    .toplinks{-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent);
+              mask-image:linear-gradient(90deg,#000 86%,transparent);padding-right:18px}
+    .toplinks a{padding:7px 9px;font-size:14px}
+    header.wrap{padding:44px 18px 30px}
+    .affil span{display:block;white-space:normal;margin:2px 0}   /* the long affiliation no longer widens the page */
+    section{padding:56px 0}
+    #tldr{padding:8px 0 56px}
+    section > p.lead{font-size:19px;margin-bottom:26px}
+    .sec-head{margin-bottom:22px}
+    .card{padding:16px 14px 14px}
+    .card .num{font-size:24px}
+    .viewer iframe{height:480px}
+  }
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+  /* ----- slider examples (section #examples) ----- */
+  /* ===== slider examples (all classes start with sx-) ===== */
+  .sx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 20px;margin-top:18px}
+  .sx-tile{margin:0;min-width:0}
+  .sx-head{display:flex;align-items:baseline;gap:10px;margin:0 2px 8px}
+  .sx-name{font-weight:700;font-size:18px}
+  .sx-dom{color:var(--muted,#5a6470);font-size:14px}
+  .sx-stage{position:relative;aspect-ratio:8/5;background:#fff;border:1px solid var(--line,#dfe3e8);
+            border-radius:10px;overflow:hidden}
+  .sx-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border:0;border-radius:0;
+                  background:#fff;pointer-events:none}
+  .sx-range{display:block;width:100%;margin:12px 0 10px;accent-color:#0b5ed7;cursor:ew-resize;height:28px;
+            touch-action:pan-y}
+  .sx-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .sx-chip{font:inherit;text-align:left;border:1px solid var(--line,#dfe3e8);background:var(--soft,#f5f6f8);
+           border-radius:10px;padding:7px 10px 8px;cursor:pointer;color:inherit;opacity:.55;
+           transition:opacity .15s,border-color .15s,background .15s}
+  .sx-chip small{display:block;font-size:12.5px;line-height:1.25;color:var(--muted,#5a6470)}
+  .sx-chip b{display:block;font-size:20px;line-height:1.25;font-variant-numeric:tabular-nums;color:#0b5ed7}
+  .sx-chip[data-k="0"] b{color:#d63a1c}
+  .sx-chip.on{opacity:1;background:#fff;border-color:#0b5ed7;box-shadow:0 0 0 1px #0b5ed7 inset}
+  .sx-chip[data-k="0"].on{border-color:#d63a1c;box-shadow:0 0 0 1px #d63a1c inset}
+  .sx-chip:focus-visible,.sx-range:focus-visible{outline:2px solid #0b5ed7;outline-offset:2px}
+  .sx-note{font-size:13px;color:var(--muted,#5a6470);margin:8px 2px 0}
+  @media (max-width:760px){
+    .sx-grid{grid-template-columns:1fr}
+    .sx-chip b{font-size:18px}
+  }
+
+  /* restyle candidate v1: each example is a white card on the soft band */
+  .sx-grid{gap:22px;margin-top:0}
+  .sx-tile{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 16px 14px}
+  .sx-name{font-family:var(--body);font-weight:700;font-size:19px;letter-spacing:-.015em}
+  .sx-chip b{font-family:var(--body);font-weight:700;letter-spacing:-.015em}
+  #examples > p.cap{margin:20px 0 0}
+  @media (max-width:760px){
+    .sx-tile{padding:12px 12px 12px;border-radius:14px}
+    .sx-grid{gap:16px}
+  }
+  /* ===== highlight clips under the lead ===== */
+  .hl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:6px 0 12px}
+  #tldr > p.hl-note{font-size:14px;color:var(--muted);margin:0 0 28px}
+  .hl-tile{margin:0;min-width:0}
+  .hl-stage{position:relative;aspect-ratio:8/5;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .hl-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border:0;border-radius:0;background:#fff}
+  .hl-tag{position:absolute;left:12px;top:12px;font:600 13px/1 var(--body);padding:7px 11px;border-radius:999px;
+          color:#fff;background:#0b5ed7;letter-spacing:.01em}
+  .hl-tag[data-k="0"]{background:#d63a1c}
+  .hl-tile figcaption{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-top:10px;text-align:left;
+          font-size:15px;color:var(--muted)}
+  .hl-name{font-weight:700;font-size:18px;color:var(--ink)}
+  .hl-num{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .hl-num b{color:#0b5ed7;font-size:18px}
+  .hl-num b.r{color:#d63a1c}
+  @media (max-width:760px){ .hl{grid-template-columns:1fr;gap:16px;margin-bottom:10px} #tldr > p.hl-note{margin-bottom:22px} }
+</style>
+</head>
+<body>
+
+<nav class="topbar" aria-label="Page sections">
+  <div class="wrap">
+    <a class="wordmark" href="#top">SCALE</a>
+    <div class="toplinks">
+      <a href="#video">Video</a>
+      <a href="#method">Method</a>
+      <a href="#results">Results</a>
+      <a href="#examples">Examples</a>
+      <a href="#viewer">Viewer</a>
+      <a href="#bibtex">BibTeX</a>
+    </div>
+  </div>
+</nav>
+
+<header class="wrap" id="top">
+  <div class="venue">AAAI 2027</div>
+  <h1><span class="name">SCALE</span>: Correcting Scale Drift with Contamination-Agnostic Loop Closure in Geometric Foundation-Model SLAM</h1>
+  <p class="authors">
+    <span><a href="https://github.com/cjchoe-kr">Chungjae Choe</a><sup>1,2</sup></span>
+    <span><a href="https://jho-yonsei.github.io/">Jungho Lee</a><sup>3</sup></span>
+    <span>Seokjun Lee<sup>2</sup></span>
+    <span>NakMyoung Sung<sup>2</sup></span>
+    <span>Changick Kim<sup>1,*</sup></span>
+  </p>
+  <p class="affil">
+    <span><sup>1</sup>School of Electrical Engineering, KAIST</span>
+    <span><sup>2</sup>AX Research Division, Korea Electronics Technology Institute (KETI)</span>
+    <span><sup>3</sup>NAVER AI Lab</span>
+  </p>
+  <p class="note"><sup>*</sup>Corresponding author</p>
+  <div class="buttons">
+    <a class="btn" href="https://arxiv.org/pdf/2612.14392"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3.5v5h5M9 13h6M9 16.5h4"/></svg><span>Paper</span></a>
+    <a class="btn" href="https://arxiv.org/abs/2612.14392"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3.5v5h5M9 13h6M9 16.5h4"/></svg><span>arXiv</span></a>
+    <a class="btn" href="https://github.com/cjchoe-kr/SCALE"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7.5-4.5 4.5L8 16.5M16 7.5l4.5 4.5-4.5 4.5M13.6 5.5l-3.2 13"/></svg><span>Code</span></a>
+    <a class="btn" href="#examples"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h9M17.5 8h3M3.5 16h3M11.5 16h9"/><circle cx="15" cy="8" r="2.5"/><circle cx="9" cy="16" r="2.5"/></svg><span>Examples</span></a>
+    <a class="btn" href="#viewer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 4.2 7.6v8.8L12 20.8l7.8-4.4V7.6z"/><path d="M4.2 7.6 12 12l7.8-4.4M12 12v8.8"/></svg><span>Interactive results</span></a>
+    <a class="btn" href="#bibtex"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 7h-3a1 1 0 0 0-1 1v3.5a1 1 0 0 0 1 1h3v1a3 3 0 0 1-3 3M18 7h-3a1 1 0 0 0-1 1v3.5a1 1 0 0 0 1 1h3v1a3 3 0 0 1-3 3"/></svg><span>BibTeX</span></a>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section id="tldr">
+  <p class="lead">A false loop is wrong about <b>where</b> but nearly right about <b>how big</b>.
+  SCALE keeps every loop candidate to correct scale drift in closed form, then corrects pose from the candidates that agree with the corrected scale.</p>
+  <!-- highlight clips: the slider example clips, played as silent loops -->
+  <div class="hl" id="highlights">
+    <figure class="hl-tile">
+      <div class="hl-stage"><video muted loop playsinline preload="metadata" poster="static/video/examples/slider_example_market1-1_poster_native_261209.jpg" data-src="static/video/examples/slider_example_market1-1_native_scale_full_261209.mp4" aria-label="market1-1: the map from the native chain to full SCALE"></video><span class="hl-tag" data-k="0">Native chain (scale drift)</span></div>
+      <figcaption><span class="hl-name">market1-1</span><span class="hl-dom">OpenLORIS, indoor</span><span class="hl-num">ATE <b class="r">6.65</b> &rarr; <b>1.32 m</b></span></figcaption>
+    </figure>
+    <figure class="hl-tile">
+      <div class="hl-stage"><video muted loop playsinline preload="metadata" poster="static/video/examples/slider_example_m2dgr_street_01_poster_native_261209.jpg" data-src="static/video/examples/slider_example_m2dgr_street_01_native_scale_full_261209.mp4" aria-label="street_01: the map from the native chain to full SCALE"></video><span class="hl-tag" data-k="0">Native chain (scale drift)</span></div>
+      <figcaption><span class="hl-name">street_01</span><span class="hl-dom">M2DGR, outdoor</span><span class="hl-num">ATE <b class="r">128</b> &rarr; <b>7.06 m</b></span></figcaption>
+    </figure>
+  </div>
+  <p class="hl-note">Dashed line: ground truth. Solid line: estimated trajectory.</p>
+  <div class="cards">
+    <div class="card"><div class="num">77 / 77</div><div class="lab">sequences completed, across seven benchmarks</div></div>
+    <div class="card"><div class="num">3 backbones</div><div class="lab">Pi3, VGGT, and VGGT-&Omega;, each improved by the same back-end</div></div>
+    <div class="card"><div class="num">11.6 &rarr; 5.38 m</div><div class="lab">mean ATE over 77 sequences, from the chunk chain without loop closure to SCALE</div></div>
+    <div class="card"><div class="num">18,265</div><div class="lab">frames in the longest sequence, which only SCALE completes</div></div>
+  </div>
+</section>
+
+<section id="video">
+  <div class="sec-head">
+    <p class="eyebrow">01 / OVERVIEW</p>
+    <h2>Video</h2>
+  </div>
+  <video controls preload="metadata" playsinline>
+    <source src="static/video/SCALE_video.mp4" type="video/mp4">
+  </video>
+</section>
+
+<section id="idea">
+  <div class="sec-head">
+    <p class="eyebrow">02 / OBSERVATION</p>
+    <h2>False loops corrupt pose, not scale</h2>
+  </div>
+  <div class="idea-grid">
+  <div class="idea-text">
+  <p>Geometric foundation model (GFM) SLAM reconstructs a video chunk by chunk and chains the chunks with similarity transforms. Each chunk has its own scale, so small scale errors compound along the chain and the trajectory drifts. Loop closure can repair this drift, but existing systems reject every loop they cannot trust.</p>
+  <p>We measure what a false loop actually gets wrong. From genuine to false loop candidates, the translation error grows from 0.03 to 9.1&nbsp;m, while the scale error moves only from 1.4 to 2.9%. Look-alike places share a similar physical size, so a false loop still measures scale. We call this the <em>scale&ndash;pose asymmetry</em>.</p>
+  </div>
+  <figure class="narrow">
+    <img src="static/images/fig2_asymmetry.png" alt="Scatter plot of translation error against scale error for genuine and false loop candidates, with a histogram of the signed scale error of false candidates" loading="lazy">
+    <figcaption>Loop candidates on the large indoor scenes of OpenLORIS. False candidates are far off in translation but close in scale, and their scale error is symmetric about zero.</figcaption>
+  </figure>
+  </div>
+</section>
+
+<section id="method">
+  <div class="sec-head">
+    <p class="eyebrow">03 / APPROACH</p>
+    <h2>Method</h2>
+  </div>
+  <ol class="steps">
+    <li><b>Front end.</b> A frozen GFM reconstructs chunks chained by Sim(3) alignment. A training-free 128-D descriptor retrieves loop candidates for coverage, not precision.</li>
+    <li><b>Scale stage.</b> Every loop candidate, false ones included, enters one linear least-squares problem with a closed-form solution. The result is the scale-corrected chain.</li>
+    <li><b>Pose stage.</b> A Sim(3) pose graph uses only the candidates consistent with the scale-corrected chain, and its result is discarded if it moves the trajectory too far from that chain.</li>
+  </ol>
+  <figure>
+    <img src="static/images/fig3_pipeline.png" alt="Pipeline diagram: front end, scale stage, and pose stage, with the trajectory error after each stage on one sequence" loading="lazy">
+    <figcaption>The SCALE pipeline. On <em>market1-1</em> the trajectory error falls from 6.65 m (drifted chain) to 1.55 m after the scale stage and 1.32 m after the pose stage.</figcaption>
+  </figure>
+</section>
+
+<section id="results">
+  <div class="sec-head">
+    <p class="eyebrow">04 / BENCHMARKS</p>
+    <h2>Results</h2>
+  </div>
+  <figure>
+    <img src="static/images/fig4_qualitative.png" alt="Estimated trajectories of DROID-SLAM, VGGT-Long, LoGeR, and SCALE against ground truth on four sequences, each drawn over the reconstructed point cloud" loading="lazy">
+    <figcaption>Estimated trajectories against ground truth (dashed), each over the point cloud that the same method reconstructs.</figcaption>
+  </figure>
+</section>
+
+<section id="examples" data-fps="24" data-frames="96" data-base="static/video/examples/">
+  <div class="sec-head duo">
+    <div>
+      <p class="eyebrow">05 / EXAMPLES</p>
+      <h2>Step-by-step examples</h2>
+    </div>
+    <p><b>Drag each slider.</b> Each example starts from the native chain of the front-end. Drag the slider to apply the scale stage, which
+  corrects the chunk scales from all loop candidates, and then the pose stage. Dashed line: ground truth.
+  Numbers: ATE RMSE in meters.</p>
+  </div>
+  <div class="sx-grid">
+    <div class="sx-tile">
+      <div class="sx-head"><span class="sx-name">market1-1</span><span class="sx-dom">OpenLORIS, indoor</span></div>
+      <div class="sx-stage"><video muted playsinline preload="metadata" poster="static/video/examples/slider_example_market1-1_poster_native_261209.jpg" data-file="slider_example_market1-1_native_scale_full_261209.mp4"></video></div>
+      <input class="sx-range" type="range" min="0" max="1000" step="1" value="0" aria-label="market1-1: from the native chain to full SCALE">
+      <div class="sx-chips">
+        <button type="button" class="sx-chip" data-k="0"><small>Native chain</small><b>6.65 m</b></button>
+        <button type="button" class="sx-chip" data-k="1"><small>After scale stage</small><b>1.55 m</b></button>
+        <button type="button" class="sx-chip" data-k="2"><small>SCALE (full)</small><b>1.32 m</b></button>
+      </div>
+    </div>
+    <div class="sx-tile">
+      <div class="sx-head"><span class="sx-name">KITTI-05</span><span class="sx-dom">KITTI, driving</span></div>
+      <div class="sx-stage"><video muted playsinline preload="metadata" poster="static/video/examples/slider_example_kitti_05_poster_native_261209.jpg" data-file="slider_example_kitti_05_native_scale_full_261209.mp4"></video></div>
+      <input class="sx-range" type="range" min="0" max="1000" step="1" value="0" aria-label="KITTI-05: from the native chain to full SCALE">
+      <div class="sx-chips">
+        <button type="button" class="sx-chip" data-k="0"><small>Native chain</small><b>18.9 m</b></button>
+        <button type="button" class="sx-chip" data-k="1"><small>After scale stage</small><b>13.2 m</b></button>
+        <button type="button" class="sx-chip" data-k="2"><small>SCALE (full)</small><b>7.30 m</b></button>
+      </div>
+    </div>
+    <div class="sx-tile">
+      <div class="sx-head"><span class="sx-name">corridor1-5</span><span class="sx-dom">OpenLORIS, indoor</span></div>
+      <div class="sx-stage"><video muted playsinline preload="metadata" poster="static/video/examples/slider_example_corridor1-5_poster_native_261209.jpg" data-file="slider_example_corridor1-5_native_scale_full_261209.mp4"></video></div>
+      <input class="sx-range" type="range" min="0" max="1000" step="1" value="0" aria-label="corridor1-5: from the native chain to full SCALE">
+      <div class="sx-chips">
+        <button type="button" class="sx-chip" data-k="0"><small>Native chain</small><b>6.08 m</b></button>
+        <button type="button" class="sx-chip" data-k="1"><small>After scale stage</small><b>1.92 m</b></button>
+        <button type="button" class="sx-chip" data-k="2"><small>SCALE (full)</small><b>1.92 m</b></button>
+      </div>
+      <p class="sx-note">Pose stage: the divergence check rejects the pose graph on this sequence, so the scale stage result is kept.</p>
+    </div>
+    <div class="sx-tile">
+      <div class="sx-head"><span class="sx-name">keble_03</span><span class="sx-dom">Oxford Spires, outdoor</span></div>
+      <div class="sx-stage"><video muted playsinline preload="metadata" poster="static/video/examples/slider_example_spires_keble_03_poster_native_261209.jpg" data-file="slider_example_spires_keble_03_native_scale_full_261209.mp4"></video></div>
+      <input class="sx-range" type="range" min="0" max="1000" step="1" value="0" aria-label="keble_03: from the native chain to full SCALE">
+      <div class="sx-chips">
+        <button type="button" class="sx-chip" data-k="0"><small>Native chain</small><b>5.94 m</b></button>
+        <button type="button" class="sx-chip" data-k="1"><small>After scale stage</small><b>3.51 m</b></button>
+        <button type="button" class="sx-chip" data-k="2"><small>SCALE (full)</small><b>2.48 m</b></button>
+      </div>
+    </div>
+    <div class="sx-tile">
+      <div class="sx-head"><span class="sx-name">ori_r05</span><span class="sx-dom">ScaRF-ORI, indoor</span></div>
+      <div class="sx-stage"><video muted playsinline preload="metadata" poster="static/video/examples/slider_example_scarf_ori_r05_poster_native_261209.jpg" data-file="slider_example_scarf_ori_r05_native_scale_full_261209.mp4"></video></div>
+      <input class="sx-range" type="range" min="0" max="1000" step="1" value="0" aria-label="ori_r05: from the native chain to full SCALE">
+      <div class="sx-chips">
+        <button type="button" class="sx-chip" data-k="0"><small>Native chain</small><b>0.68 m</b></button>
+        <button type="button" class="sx-chip" data-k="1"><small>After scale stage</small><b>0.67 m</b></button>
+        <button type="button" class="sx-chip" data-k="2"><small>SCALE (full)</small><b>0.19 m</b></button>
+      </div>
+    </div>
+    <div class="sx-tile">
+      <div class="sx-head"><span class="sx-name">street_01</span><span class="sx-dom">M2DGR, outdoor</span></div>
+      <div class="sx-stage"><video muted playsinline preload="metadata" poster="static/video/examples/slider_example_m2dgr_street_01_poster_native_261209.jpg" data-file="slider_example_m2dgr_street_01_native_scale_full_261209.mp4"></video></div>
+      <input class="sx-range" type="range" min="0" max="1000" step="1" value="0" aria-label="street_01: from the native chain to full SCALE">
+      <div class="sx-chips">
+        <button type="button" class="sx-chip" data-k="0"><small>Native chain</small><b>128 m</b></button>
+        <button type="button" class="sx-chip" data-k="1"><small>After scale stage</small><b>6.23 m</b></button>
+        <button type="button" class="sx-chip" data-k="2"><small>SCALE (full)</small><b>7.06 m</b></button>
+      </div>
+    </div>
+    <div class="sx-tile">
+      <div class="sx-head"><span class="sx-name">cafe1-1</span><span class="sx-dom">OpenLORIS, indoor</span></div>
+      <div class="sx-stage"><video muted playsinline preload="metadata" poster="static/video/examples/slider_example_cafe1-1_poster_native_261209.jpg" data-file="slider_example_cafe1-1_native_scale_full_261209.mp4"></video></div>
+      <input class="sx-range" type="range" min="0" max="1000" step="1" value="0" aria-label="cafe1-1: from the native chain to full SCALE">
+      <div class="sx-chips">
+        <button type="button" class="sx-chip" data-k="0"><small>Native chain</small><b>0.63 m</b></button>
+        <button type="button" class="sx-chip" data-k="1"><small>After scale stage</small><b>0.36 m</b></button>
+        <button type="button" class="sx-chip" data-k="2"><small>SCALE (full)</small><b>0.30 m</b></button>
+      </div>
+    </div>
+    <div class="sx-tile">
+      <div class="sx-head"><span class="sx-name">observatory_01</span><span class="sx-dom">Oxford Spires, outdoor</span></div>
+      <div class="sx-stage"><video muted playsinline preload="metadata" poster="static/video/examples/slider_example_spires_observatory_01_poster_native_261209.jpg" data-file="slider_example_spires_observatory_01_native_scale_full_261209.mp4"></video></div>
+      <input class="sx-range" type="range" min="0" max="1000" step="1" value="0" aria-label="observatory_01: from the native chain to full SCALE">
+      <div class="sx-chips">
+        <button type="button" class="sx-chip" data-k="0"><small>Native chain</small><b>6.61 m</b></button>
+        <button type="button" class="sx-chip" data-k="1"><small>After scale stage</small><b>6.15 m</b></button>
+        <button type="button" class="sx-chip" data-k="2"><small>SCALE (full)</small><b>1.61 m</b></button>
+      </div>
+    </div>
+  </div>
+  <p class="cap">Top views of the point cloud and the trajectory, each state aligned to the ground truth. The motion
+  between the three states is a linear blend for display.</p>
+</section>
+
+<section id="viewer">
+  <div class="sec-head duo">
+    <div>
+      <p class="eyebrow">06 / 3D VIEWER</p>
+      <h2>Interactive results</h2>
+    </div>
+    <p>Six sequences, one per benchmark. Orbit the SCALE reconstruction, toggle the trajectory of each system, and inspect individual loop candidates.</p>
+  </div>
+  <div class="viewer" id="viewerBox">
+    <div class="ph">
+      <p>The viewer loads point clouds on demand (about 6 to 10 MB per scene).</p>
+      <button type="button" id="loadViewer">Load the viewer</button>
+    </div>
+  </div>
+  <p class="cap">Drag to orbit, scroll to zoom, shift-drag to pan. <a href="static/demo/SCALE_demo.html">Open the viewer in its own page</a>.</p>
+</section>
+
+<section id="comparison">
+  <div class="sec-head duo">
+    <div>
+      <p class="eyebrow">07 / COMPARISON</p>
+      <h2>Against conventional loop closure</h2>
+    </div>
+    <p>On the same chunk chain and the same loop candidates, a Sim(3) pose graph over all candidates raises the mean error above the chain it started from, with or without a robust kernel at its standard tuning constants. SCALE reaches 5.38 m from the same candidates.</p>
+  </div>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th></th><th>Avg</th><th>OpenLORIS</th><th>ScaRF-ORI</th><th>EuRoC</th><th>TUM</th><th>KITTI</th><th>M2DGR</th><th>Spires</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Native chain</td><td>11.6</td><td>2.04</td><td>0.77</td><td>2.23</td><td>0.25</td><td>39.7</td><td>29.2</td><td>8.66</td></tr>
+      <tr class="group"><td colspan="9">Sim(3) pose graph (PGO) over all loop candidates</td></tr>
+      <tr><td>PGO, no kernel</td><td>33.0</td><td>7.83</td><td>0.30</td><td>1.09</td><td>0.66</td><td>167</td><td>33.7</td><td>19.6</td></tr>
+      <tr><td>&nbsp;+ Huber</td><td>27.1</td><td>7.26</td><td>0.30</td><td>1.08</td><td>0.52</td><td>131</td><td>33.6</td><td>13.3</td></tr>
+      <tr><td>&nbsp;+ Cauchy</td><td>25.4</td><td>6.78</td><td>0.30</td><td class="best">1.07</td><td>0.43</td><td>128</td><td>30.5</td><td>6.09</td></tr>
+      <tr><td>&nbsp;+ DCS</td><td>23.2</td><td>6.40</td><td>0.30</td><td>1.08</td><td class="best">0.18</td><td>116</td><td>29.7</td><td>4.40</td></tr>
+      <tr class="ours"><td>SCALE</td><td class="best">5.38</td><td class="best">1.46</td><td>0.30</td><td>1.50</td><td class="best">0.18</td><td class="best">25.2</td><td class="best">5.31</td><td class="best">3.84</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="cap">Mean ATE RMSE (m) per benchmark and over all 77 sequences (Avg). Bold marks the lowest value in each column; ScaRF-ORI is a tie.</p>
+  <p>False loop candidates are measurements, not noise: used alone, they improve the chain on all eleven sequences we tested, by 40% on average against 21% for the genuine candidates alone.</p>
+</section>
+
+<section id="abstract" class="split">
+  <div class="sec-head">
+    <p class="eyebrow">08 / PAPER</p>
+    <h2>Abstract</h2>
+  </div>
+  <p>We address scale drift, a principal trajectory error in simultaneous localization and mapping (SLAM) systems built on a geometric foundation model (GFM). Such systems reconstruct a video in a fixed number of frames (a <em>chunk</em>) and align consecutive chunks with a similarity (Sim(3)) transform. Loop closure could repair this drift, but existing systems reject any loop they cannot trust, which is most fragile in large repetitive environments where false loops proliferate. Yet we identify a <em>scale&ndash;pose asymmetry</em>: a false loop misplaces the pose by up to the environment size but affects scale only slightly, since look-alike places share a similar physical size. We propose SCALE (SLAM with Contamination-Agnostic Loop Edges), a training-free approach that exploits this asymmetry. Rather than filtering false loops, SCALE first corrects scale drift in closed form over every loop candidate, with bounded contamination bias. A pose graph then corrects pose, using only the loop candidates that agree with the corrected scale. Across seven benchmarks spanning indoor rooms to multi-kilometer driving, SCALE achieves state-of-the-art accuracy and is the only system to complete all 77 sequences.</p>
+</section>
+
+<section id="bibtex" class="split">
+  <div class="sec-head">
+    <p class="eyebrow">09 / CITATION</p>
+    <h2>BibTeX</h2>
+  </div>
+<pre>@inproceedings{choe2027scale,
+  title     = {SCALE: Correcting Scale Drift with Contamination-Agnostic Loop Closure
+               in Geometric Foundation-Model SLAM},
+  author    = {Choe, Chungjae and Lee, Jungho and Lee, Seokjun and
+               Sung, NakMyoung and Kim, Changick},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2027}
+}</pre>
+</section>
+
+</main>
+
+<footer class="wrap">
+  Point clouds on this page are SCALE's own reconstructions from RGB frames only. Trajectories are aligned to ground truth (Umeyama). Units are meters.
+</footer>
+
+<script>
+  // The viewer is heavy, so it is loaded only when asked for.
+  document.getElementById('loadViewer').addEventListener('click', function () {
+    var box = document.getElementById('viewerBox');
+    var f = document.createElement('iframe');
+    f.src = 'static/demo/SCALE_demo.html';
+    f.title = 'SCALE interactive results viewer';
+    f.loading = 'lazy';
+    box.innerHTML = '';
+    box.appendChild(f);
+  });
+</script>
+<script>
+/* ===== slider examples: the range input scrubs a keyframe-only clip ===== */
+(function () {
+  var section = document.getElementById('examples');
+  if (!section) return;
+  var FPS = Number(section.dataset.fps), NFR = Number(section.dataset.frames), BASE = section.dataset.base || '';
+  var STATE_AT = [0.31, 0.74];          /* slider position where the next state takes over the highlight */
+  var JUMP = [0, 0.54, 1];              /* slider position of the three states (hold windows of the clip) */
+  var PERIOD = 9000;                    /* ms for one slow pass from the native chain to full SCALE */
+  var IDLE = 3500;                      /* ms without input before the slow pass resumes */
+  var AUTO = false;                     /* release setting: the slider moves only when the visitor moves it */
+  var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var tiles = [];
+
+  function Tile(el) {
+    var video = el.querySelector('video'), range = el.querySelector('.sx-range');
+    var chips = el.querySelectorAll('.sx-chip');
+    var t = { el: el, video: video, range: range, u: 0, want: 0, visible: false, ready: false,
+              lastInput: -1e9, phase: 0, dir: 1 };
+
+    function show(u) {
+      t.u = Math.min(1, Math.max(0, u));
+      var k = t.u < STATE_AT[0] ? 0 : (t.u < STATE_AT[1] ? 1 : 2);
+      for (var i = 0; i < chips.length; i++) chips[i].classList.toggle('on', i === k);
+      t.want = (Math.round(t.u * (NFR - 1)) + 0.5) / FPS;      /* middle of a frame */
+      if (t.ready && !video.seeking && Math.abs(video.currentTime - t.want) > 0.25 / FPS) {
+        try { video.currentTime = t.want; } catch (e) {}
+      }
+    }
+    t.show = show;
+
+    function load() {
+      if (video.getAttribute('src')) return;
+      video.addEventListener('loadedmetadata', function () {
+        t.ready = true; show(t.u);
+        /* muted inline clips may start without a gesture; one short start primes the decoder on phones */
+        var p = video.play();
+        if (p && p.then) p.then(function () { video.pause(); show(t.u); }).catch(function () {});
+      });
+      video.addEventListener('seeked', function () {           /* catch up when the slider moved while seeking */
+        if (Math.abs(video.currentTime - t.want) > 0.25 / FPS) { try { video.currentTime = t.want; } catch (e) {} }
+      });
+      video.src = BASE + video.dataset.file;
+      video.load();
+    }
+    t.load = load;
+
+    range.addEventListener('input', function () {
+      t.lastInput = performance.now();
+      show(Number(range.value) / Number(range.max));
+    });
+    ['pointerdown', 'touchstart', 'keydown', 'focus'].forEach(function (ev) {   /* hold still under the finger */
+      range.addEventListener(ev, function () { t.lastInput = performance.now(); }, { passive: true });
+    });
+    for (var i = 0; i < chips.length; i++) (function (i) {
+      chips[i].addEventListener('click', function () {
+        t.lastInput = performance.now();
+        range.value = Math.round(JUMP[i] * Number(range.max));
+        show(JUMP[i]);
+      });
+    })(i);
+    show(0);
+    return t;
+  }
+
+  var els = section.querySelectorAll('.sx-tile');
+  for (var i = 0; i < els.length; i++) tiles.push(Tile(els[i]));
+
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        for (var i = 0; i < tiles.length; i++) if (tiles[i].el === en.target) {
+          tiles[i].visible = en.isIntersecting;
+          if (en.isIntersecting) tiles[i].load();
+        }
+      });
+    }, { rootMargin: '200px 0px' });
+    tiles.forEach(function (t) { io.observe(t.el); });
+  } else {
+    tiles.forEach(function (t) { t.visible = true; t.load(); });
+  }
+
+  var last = performance.now();
+  function tick(now) {
+    var dt = Math.min(100, now - last); last = now;
+    if (AUTO && !calm && !document.hidden) {
+      tiles.forEach(function (t) {
+        if (!t.visible || !t.ready || now - t.lastInput < IDLE) { t.phase = t.u; return; }
+        t.phase += t.dir * dt / PERIOD;
+        if (t.phase >= 1.12) { t.phase = 1; t.dir = -1; }      /* short rest at both ends */
+        else if (t.phase <= -0.12) { t.phase = 0; t.dir = 1; }
+        var u = Math.min(1, Math.max(0, t.phase));
+        t.range.value = Math.round(u * Number(t.range.max));
+        t.show(u);
+      });
+    }
+    window.requestAnimationFrame(tick);
+  }
+  if (AUTO) window.requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* ===== highlight clips: silent loops that play only while they are on screen ===== */
+(function () {
+  var box = document.getElementById('highlights');
+  if (!box) return;
+  var STATE_AT = [0.31, 0.74];                       /* same state boundaries as the slider examples */
+  var NAMES = ['Native chain (scale drift)', 'After scale stage', 'SCALE (full)'];
+  var RATE = 0.6;                                    /* slower than the clip so each state can be read */
+  var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var items = [];
+  box.querySelectorAll('.hl-tile').forEach(function (el) {
+    var v = el.querySelector('video'), tag = el.querySelector('.hl-tag');
+    var it = { el: el, v: v, tag: tag, k: 0, on: false };
+    function mark() {
+      var d = v.duration;
+      if (!d || !isFinite(d)) return;
+      var u = v.currentTime / d, k = u < STATE_AT[0] ? 0 : (u < STATE_AT[1] ? 1 : 2);
+      if (k !== it.k) { it.k = k; tag.textContent = NAMES[k]; tag.setAttribute('data-k', k); }
+    }
+    v.addEventListener('timeupdate', mark);
+    v.addEventListener('seeked', mark);
+    it.start = function () {
+      if (!v.getAttribute('src')) { v.src = v.dataset.src; v.load(); }
+      if (calm) { v.controls = true; return; }       /* no motion unless the visitor asks for it */
+      v.defaultPlaybackRate = RATE; v.playbackRate = RATE;
+      var p = v.play();
+      if (p && p.catch) p.catch(function () { v.controls = true; });
+    };
+    it.stop = function () { try { v.pause(); } catch (e) {} };
+    items.push(it);
+  });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        items.forEach(function (it) {
+          if (it.el !== en.target) return;
+          it.on = en.isIntersecting;
+          if (it.on && !document.hidden) it.start(); else it.stop();
+        });
+      });
+    }, { rootMargin: '100px 0px' });
+    items.forEach(function (it) { io.observe(it.el); });
+  } else {
+    items.forEach(function (it) { it.on = true; it.start(); });
+  }
+  document.addEventListener('visibilitychange', function () {
+    items.forEach(function (it) { if (document.hidden) it.stop(); else if (it.on) it.start(); });
+  });
+})();
+</script>
+</body>
+</html>
