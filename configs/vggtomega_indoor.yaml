@@ -1,0 +1,17 @@
+# Indoor loop-on config (VGGT-Omega backbone). Same pipeline as pi3_indoor.yaml, with
+# the forward geometry produced by VGGT-Omega. VGGT-Omega uses its own fixed 512
+# preprocessing, so the Model h/w below are ignored (kept for schema consistency).
+# The loop descriptor still uses Pi3, so the Pi3 weights path is required too.
+inherit_from: "configs/base.yaml"
+Weights:
+  model: 'VGGTOmega'
+  VGGTOmega: './weights/vggt_omega_1b_512.pt'
+  Pi3: './weights/Pi3/model.safetensors'
+Model:
+  chunk_size: 60
+  overlap: 30
+  loop_enable: True
+  using_sim3: True
+  delete_temp_files: False
+  h: 480
+  w: 848

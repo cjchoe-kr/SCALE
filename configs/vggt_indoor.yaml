@@ -1,0 +1,16 @@
+# Indoor loop-on config (VGGT backbone). Same pipeline as pi3_indoor.yaml, with the
+# forward geometry produced by VGGT instead of Pi3. The loop descriptor still
+# uses Pi3, so the Pi3 weights path below is required as well.
+inherit_from: "configs/base.yaml"
+Weights:
+  model: 'VGGT'
+  VGGT: './weights/model.pt'
+  Pi3: './weights/Pi3/model.safetensors'
+Model:
+  chunk_size: 60
+  overlap: 30
+  loop_enable: True
+  using_sim3: True
+  delete_temp_files: False
+  h: 480
+  w: 848

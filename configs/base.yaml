@@ -1,0 +1,53 @@
+# Base configuration inherited by the dataset configs.
+# Weight paths are relative to the repository root; see docs/DOWNLOAD_WEIGHTS.md.
+Weights:
+  model: 'Pi3'          # backbone: 'Pi3' (default) | 'VGGT' | 'VGGTOmega'
+  VGGT:      './weights/model.pt'
+  VGGTOmega: './weights/vggt_omega_1b_512.pt'
+  Pi3:       './weights/Pi3/model.safetensors'
+
+Model:
+  chunk_size: 60
+  overlap: 30           # standard chunk overlap (VGGT-Long / SwiftVGGT default)
+  loop_chunk_size: 20   # frames per loop chunk = 2 * loop_chunk_size
+  loop_enable: True
+  useDBoW: False
+  delete_temp_files: False   # keep chunk dumps so the loop pass can reuse the forward
+  align_method: 'numba'      # 'numba' (faster) or 'numpy'; the release replaces the
+                             # chunk Sim(3) solver via the align hook (see scale_slam/align)
+  using_sim3: True
+  reference_frame_mid: False
+  calib: False          # intrinsics calibration (only used by the MapAnything backbone)
+  h: 376                # input height (KITTI default; the Pi3 loader self-sizes, so this is a nominal value)
+  w: 1241               # input width
+
+  IRLS:
+    delta: 0.1
+    max_iters: 5
+    tol: 1e-9
+
+  Pointcloud_Save:
+    sample_ratio: 0.015
+    conf_threshold_coef: 0.75
+    use_confidence_filtering: true
+
+Loop:
+  # DBoW is part of the original VGGT-Long loop path; SCALE does not use this (using its own loop detector)
+  # loop pairs, so this block is unused but kept for config-schema compatibility.
+  DBoW:
+    thresh: 0.034
+    num_repeat: 3
+    NMS: 25
+
+  SALAD:
+    image_size: [336, 336]
+    batch_size: 32
+    similarity_threshold: 0.85
+    top_k: 5
+    use_nms: True
+    nms_threshold: 25
+
+  SIM3_Optimizer:
+    lang_version: 'cpp'   # falls back to 'python' automatically if sim3solve is absent
+    max_iterations: 30
+    lambda_init: 1e-6

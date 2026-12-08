@@ -1,0 +1,11 @@
+# KITTI (outdoor) loop-on config (Pi3 backbone).
+inherit_from: "configs/base.yaml"
+Weights:
+  model: 'Pi3'
+  Pi3: './weights/Pi3/model.safetensors'
+Model:
+  chunk_size: 60
+  overlap: 30
+  loop_enable: True
+  using_sim3: True
+  delete_temp_files: False

@@ -1,0 +1,15 @@
+# Indoor forward/dump pass (VGGT backbone), loop closure disabled.
+# Produces the chunk dumps that the loop detector and the loop-on pass reuse.
+inherit_from: "configs/base.yaml"
+Weights:
+  model: 'VGGT'
+  VGGT: './weights/model.pt'
+  Pi3: './weights/Pi3/model.safetensors'
+Model:
+  chunk_size: 60
+  overlap: 30
+  loop_enable: False
+  using_sim3: True
+  delete_temp_files: False
+  h: 480
+  w: 848

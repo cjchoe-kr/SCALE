@@ -1,0 +1,8 @@
+runs/
+weights
+__pycache__/
+*.pyc
+.venv/
+sample_data/
+docs/README_submission_version_full.md
+cleanup_release_draft_old_readme_copy_261209.sh

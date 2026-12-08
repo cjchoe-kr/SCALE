@@ -1,0 +1,13 @@
+# KITTI (outdoor) forward/dump pass (VGGT-Omega backbone), loop closure disabled.
+# VGGT-Omega uses its own fixed 512 preprocessing, so Model h/w are ignored.
+inherit_from: "configs/base.yaml"
+Weights:
+  model: 'VGGTOmega'
+  VGGTOmega: './weights/vggt_omega_1b_512.pt'
+  Pi3: './weights/Pi3/model.safetensors'
+Model:
+  chunk_size: 60
+  overlap: 30
+  loop_enable: False
+  using_sim3: True
+  delete_temp_files: False
